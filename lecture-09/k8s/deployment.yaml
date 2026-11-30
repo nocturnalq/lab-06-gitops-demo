@@ -16,17 +16,21 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: demo
+        - name: podinfo
           image: __SIGNED__
+          env:
+            - name: PODINFO_UI_MESSAGE
+              value: "DevSecOps demo"
           ports:
-            - containerPort: 8080
+            - containerPort: 9898
           readinessProbe:
             httpGet:
-              path: /
-              port: 8080
+              path: /readyz
+              port: 9898
           resources:
             requests:
               cpu: 10m
