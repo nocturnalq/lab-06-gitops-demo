@@ -1,0 +1,113 @@
+name: DevSecOps demo
+
+on:
+  push:
+    branches: [lecture-09-devsecops]
+  pull_request:
+    branches: [lecture-09-devsecops]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.72.0
+      - run: trivy fs --scanners secret --exit-code 1 .
+      - run: trivy config --severity CRITICAL --exit-code 1 lecture-09
+
+  build:
+    needs: source
+    if: github.ref == 'refs/heads/lecture-09-devsecops' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+      release: ${{ steps.publish.outputs.release }}
+      unsigned: ${{ steps.publish.outputs.unsigned }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Publish two candidate digests
+        id: publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-lecture09"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          for variant in release unsigned; do
+            docker buildx build --platform linux/amd64,linux/arm64 \
+              --build-arg "VARIANT=$variant" --provenance=false --sbom=false \
+              --tag "$image:$variant-$GITHUB_SHA" --push \
+              --metadata-file "$RUNNER_TEMP/$variant.json" lecture-09/app
+            digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/$variant.json")
+            echo "$variant=$digest" >> "$GITHUB_OUTPUT"
+          done
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  scan:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.72.0
+      - name: Scan and inventory platform image
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}@${{ needs.build.outputs.release }}
+          ARCH: ${{ matrix.arch }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          trivy image --platform "linux/$ARCH" --scanners vuln --exit-code 1 \
+            --severity HIGH,CRITICAL --ignore-unfixed "$IMAGE"
+          trivy image --platform "linux/$ARCH" --format cyclonedx --output "sbom-$ARCH.json" "$IMAGE"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: sbom-${{ matrix.arch }}
+          path: sbom-${{ matrix.arch }}.json
+
+  sign:
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      id-token: write
+    steps:
+      - uses: sigstore/cosign-installer@d7543c93d881b35a8faa02e8e3605f69b7a1ce62 # v3.10.0
+        with:
+          cosign-release: v2.6.1
+      - name: Sign and verify the release digest
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          RELEASE: ${{ needs.build.outputs.release }}
+          UNSIGNED: ${{ needs.build.outputs.unsigned }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test "$RELEASE" != "$UNSIGNED"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cosign sign --yes "$IMAGE@$RELEASE"
+          cosign verify \
+            --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$IMAGE@$RELEASE"
+          {
+            echo '### Lecture 09'
+            echo "- Signed: \`$IMAGE@$RELEASE\`"
+            echo "- Unsigned: \`$IMAGE@$UNSIGNED\`"
+          } >> "$GITHUB_STEP_SUMMARY"

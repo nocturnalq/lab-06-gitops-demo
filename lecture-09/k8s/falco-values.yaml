@@ -1,0 +1,11 @@
+driver:
+  kind: modern_ebpf
+tty: false
+customRules:
+  lecture09.yaml: |-
+    - rule: Lecture 09 demo process
+      desc: Detect the harmless shell command used in the lecture.
+      condition: spawned_process and container and proc.name = sh and proc.args contains devsecops-runtime-check
+      output: "Lecture 09 runtime event (container=%container.id command=%proc.cmdline)"
+      priority: NOTICE
+      tags: [lecture09]

@@ -1,0 +1,39 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: lecture09-verify-image
+  annotations:
+    pod-policies.kyverno.io/autogen-controllers: none
+spec:
+  background: false
+  webhookConfiguration:
+    failurePolicy: Fail
+  rules:
+    - name: allowed-image
+      match: &demoPods
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [lecture09]
+      validate:
+        failureAction: Enforce
+        message: Use the lecture image pinned by digest.
+        foreach:
+          - list: "request.object.spec.[initContainers, ephemeralContainers, containers][]"
+            pattern:
+              image: "__IMAGE__@sha256:*"
+    - name: trusted-workflow
+      match: *demoPods
+      verifyImages:
+        - imageReferences: ["__IMAGE__@sha256:*"]
+          failureAction: Enforce
+          required: true
+          verifyDigest: true
+          mutateDigest: false
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subject: "__IDENTITY__"
+                    rekor:
+                      url: https://rekor.sigstore.dev
