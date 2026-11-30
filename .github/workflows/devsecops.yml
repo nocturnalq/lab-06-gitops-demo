@@ -38,6 +38,13 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - name: Checkout podinfo 6.17.0 source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: stefanprodan/podinfo
+          ref: fd3a834ed8d14b80ea334cf8a2fddd4597924da6
+          path: podinfo-source
+          persist-credentials: false
       - name: Publish two candidate digests
         id: publish
         env:
@@ -48,6 +55,7 @@ jobs:
           docker buildx create --use
           for variant in release unsigned; do
             docker buildx build --platform linux/amd64,linux/arm64 \
+              --build-context podinfo-source=./podinfo-source \
               --build-arg "VARIANT=$variant" --provenance=false --sbom=false \
               --tag "$image:$variant-$GITHUB_SHA" --push \
               --metadata-file "$RUNNER_TEMP/$variant.json" lecture-09/app
