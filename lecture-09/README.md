@@ -4,7 +4,7 @@
 
 ## 1. CI и реестр
 
-Откройте [запуски workflow](https://github.com/nocturnalq/lab-06-gitops-demo/actions?query=branch%3Alecture-09-devsecops) и откройте [проверенный запуск](https://github.com/nocturnalq/lab-06-gitops-demo/actions/runs/46501356139). В Summary выпишите две полные ссылки из строк **Signed** и **Unsigned**. Workflow берёт закреплённые исходники и официальный OCI-образ podinfo 6.17.0, пересобирает оба бинарника с исправленными зависимостями и публикует два варианта в GHCR. Они отличаются меткой образа, поэтому у них разные дайджесты. Подписывается только релизный дайджест после успешного сканирования обеих архитектур. CycloneDX SBOM доступен в Artifacts отдельно для каждой архитектуры.
+Откройте [запуски workflow](https://github.com/nocturnalq/lab-06-gitops-demo/actions?query=branch%3Alecture-09-devsecops) и откройте [проверенный запуск](https://github.com/nocturnalq/lab-06-gitops-demo/actions/runs/46506980513/attempts/2). В Summary выпишите две полные ссылки из строк **Signed** и **Unsigned**. Workflow берёт закреплённые исходники и официальный OCI-образ podinfo 6.17.0, пересобирает оба бинарника с исправленными зависимостями и публикует два варианта в GHCR. Они отличаются меткой образа, поэтому у них разные дайджесты. Подписывается только релизный дайджест после успешного сканирования обеих архитектур. CycloneDX SBOM доступен в Artifacts отдельно для каждой архитектуры.
 
 Для отрицательного примера откройте [первый запуск с podinfo](https://github.com/nocturnalq/lab-06-gitops-demo/actions/runs/46506643498). Trivy нашёл исправимые HIGH в зависимостях официального образа, и job подписи был пропущен. Для учебной пересборки обновили `go-jose/v4` до 4.1.6 и `golang.org/x/net` до 0.62.0, сохранив порог проверки.
 
@@ -24,8 +24,8 @@ helm upgrade --install kyverno oci://ghcr.io/kyverno/charts/kyverno \
 Скопируйте ссылки из Summary в переменные. Ниже приведены дайджесты проверенного запуска. Для своего форка подставьте значения из его Summary. Файл `demo.sh` получает идентичность подписанта из имени GitHub-репозитория и проверяет оба дайджеста на API-сервере. Для форка передайте его `OWNER/REPO`.
 
 ```bash
-SIGNED='ghcr.io/nocturnalq/lab-06-gitops-demo-lecture09@sha256:dea9fd73867c144b02c8fe500e8d7e5cde1aab79c6191880bc64741bab14c32f'
-UNSIGNED='ghcr.io/nocturnalq/lab-06-gitops-demo-lecture09@sha256:858b900af03cff61b5baef2f2b17e0aa757012d7d1e107f1ab352f0963ec27fd'
+SIGNED='ghcr.io/nocturnalq/lab-06-gitops-demo-lecture09@sha256:1facc953c5feb5023e9f68fb058fbd791634dbac020a203968c20c8aa059d818'
+UNSIGNED='ghcr.io/nocturnalq/lab-06-gitops-demo-lecture09@sha256:5938aee71bc7755ceabbbfe1dde37157dd594c0273317ec53c5a26fa09520f26'
 ./lecture-09/demo.sh nocturnalq/lab-06-gitops-demo "$SIGNED" "$UNSIGNED"
 kubectl --context kind-lecture09 -n lecture09 port-forward deployment/lecture09 9898:9898
 # В другом терминале: curl -fsS http://127.0.0.1:9898/readyz
