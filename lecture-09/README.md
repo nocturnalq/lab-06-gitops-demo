@@ -4,11 +4,11 @@
 
 ## 1. CI и реестр
 
-Откройте [запуски workflow](https://github.com/nocturnalq/lab-06-gitops-demo/actions?query=branch%3Alecture-09-devsecops) и найдите успешный запуск. В Summary выпишите две полные ссылки из строк **Signed** и **Unsigned**. Workflow публикует два варианта одного приложения. Они отличаются меткой образа, поэтому у них разные дайджесты. Подписывается только релизный дайджест после успешного сканирования обеих архитектур. CycloneDX SBOM доступен в Artifacts отдельно для каждой архитектуры.
+Откройте [запуски workflow](https://github.com/nocturnalq/lab-06-gitops-demo/actions?query=branch%3Alecture-09-devsecops) и откройте [проверенный запуск](https://github.com/nocturnalq/lab-06-gitops-demo/actions/runs/46501356139). В Summary выпишите две полные ссылки из строк **Signed** и **Unsigned**. Workflow публикует два варианта одного приложения. Они отличаются меткой образа, поэтому у них разные дайджесты. Подписывается только релизный дайджест после успешного сканирования обеих архитектур. CycloneDX SBOM доступен в Artifacts отдельно для каждой архитектуры.
 
 Для отрицательного примера откройте [первый запуск](https://github.com/nocturnalq/lab-06-gitops-demo/actions/runs/46500462601). Trivy обнаружил исправимые HIGH в стандартной библиотеке Go 1.25, хотя runtime-образ собран на `scratch`. Job подписи был пропущен. В следующем коммите обновили Go и зафиксировали дайджест образа сборщика.
 
-На форке сохраните имя ветки `lecture-09-devsecops`, включите Actions и запустите workflow пушем в эту ветку. После первой публикации владелец должен открыть чтение пакета `<repo>-lecture09` в настройках GHCR. Для демо образ и подпись должны читаться анонимно. Содержимое образов уже публичное в исходниках. Работу workflow на PR можно показать отдельным PR в эту ветку: там есть проверки исходников, но нет записи в реестр и подписи.
+На форке сохраните имя ветки `lecture-09-devsecops`, включите Actions и запустите workflow пушем в эту ветку. Если после первой публикации пакет закрыт, владелец может открыть чтение пакета `<repo>-lecture09` в настройках GHCR. Для демо образ и подпись должны читаться анонимно. Содержимое образов уже публичное в исходниках. Работу workflow на PR можно показать отдельным PR в эту ветку: там есть проверки исходников, но нет записи в реестр и подписи.
 
 ## 2. Admission и отчёт по запущенному образу
 
@@ -21,11 +21,11 @@ helm upgrade --install kyverno oci://ghcr.io/kyverno/charts/kyverno \
   --wait --timeout 5m
 ```
 
-Скопируйте ссылки из Summary в переменные. Файл `demo.sh` получает идентичность подписанта из имени GitHub-репозитория и проверяет оба дайджеста на API-сервере. Для форка передайте его `OWNER/REPO`.
+Скопируйте ссылки из Summary в переменные. Ниже приведены дайджесты проверенного запуска. Для своего форка подставьте значения из его Summary. Файл `demo.sh` получает идентичность подписанта из имени GitHub-репозитория и проверяет оба дайджеста на API-сервере. Для форка передайте его `OWNER/REPO`.
 
 ```bash
-read -r SIGNED
-read -r UNSIGNED
+SIGNED='ghcr.io/nocturnalq/lab-06-gitops-demo-lecture09@sha256:dea9fd73867c144b02c8fe500e8d7e5cde1aab79c6191880bc64741bab14c32f'
+UNSIGNED='ghcr.io/nocturnalq/lab-06-gitops-demo-lecture09@sha256:858b900af03cff61b5baef2f2b17e0aa757012d7d1e107f1ab352f0963ec27fd'
 ./lecture-09/demo.sh nocturnalq/lab-06-gitops-demo "$SIGNED" "$UNSIGNED"
 kubectl --context kind-lecture09 -n lecture09 port-forward deployment/lecture09 8080:8080
 # В другом терминале: curl -fsS http://127.0.0.1:8080/
@@ -51,7 +51,7 @@ kubectl --context kind-lecture09 -n lecture09 get vulnerabilityreports -o yaml
 
 ```bash
 helm upgrade --install falco falco --repo https://falcosecurity.github.io/charts \
-  --version 6.2.0 --kube-context kind-lecture09 -n falco --create-namespace \
+  --version 9.2.2 --kube-context kind-lecture09 -n falco --create-namespace \
   -f lecture-09/k8s/falco-values.yaml --wait --timeout 5m
 kubectl --context kind-lecture09 create ns lecture09-runtime --dry-run=client -o yaml \
   | kubectl --context kind-lecture09 apply -f -
@@ -59,7 +59,7 @@ kubectl --context kind-lecture09 -n lecture09-runtime delete job lecture09-runti
 kubectl --context kind-lecture09 apply -f lecture-09/k8s/runtime-probe.yaml
 kubectl --context kind-lecture09 -n lecture09-runtime wait --for=condition=complete job/lecture09-runtime-probe --timeout=120s
 kubectl --context kind-lecture09 -n falco logs -l app.kubernetes.io/name=falco \
-  --all-containers=true --since=5m | grep 'Lecture 09 runtime event'
+  -c falco --since=5m | grep 'Lecture 09 runtime event'
 ```
 
 Job выполняет обычный `echo`. В логе Falco появляется отдельное событие о запуске shell с маркером. У Job статус Complete, поскольку Falco здесь работает как детектор. Trivy Operator сообщает о составе образа, а Falco в этом сценарии сообщает о наблюдаемом действии процесса.
